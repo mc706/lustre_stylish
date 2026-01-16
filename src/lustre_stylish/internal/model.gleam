@@ -1,0 +1,2048 @@
+//// Core types for lustre_stylish.
+////
+//// This module defines all the fundamental types used throughout the library,
+//// including Element, Attribute, Style, and all the supporting types.
+////
+//// This is a direct translation of elm-ui's Internal.Model module.
+
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{type Option}
+import gleam/set
+import gleam/string
+import lustre/attribute.{type Attribute as LustreAttribute}
+import lustre/element.{type Element as LustreElement}
+import lustre_stylish/internal/flag.{type Field, type Flag}
+import lustre_stylish/internal/style
+
+// ============================================================================
+// CORE ELEMENT TYPE
+// ============================================================================
+
+/// The core Element type. An element can be:
+/// - Unstyled: A function that creates a Lustre element based on layout context
+/// - Styled: An element with associated styles that need to be embedded
+/// - Text: Plain text content
+/// - Empty: An empty element
+pub type Element(msg) {
+  Unstyled(fn(LayoutContext) -> LustreElement(msg))
+  Styled(
+    styles: List(Style),
+    html: fn(EmbedStyle, LayoutContext) -> LustreElement(msg),
+  )
+  Text(String)
+  Empty
+}
+
+/// Describes how stylesheets should be embedded in the document
+pub type EmbedStyle {
+  /// No stylesheet embedding (used for nested elements)
+  NoStyleSheet
+  /// Embed both static and dynamic stylesheets (used for root element)
+  StaticRootAndDynamic(options: OptionRecord, styles: List(Style))
+  /// Embed only dynamic stylesheet (used when static is already present)
+  OnlyDynamic(options: OptionRecord, styles: List(Style))
+}
+
+/// The layout context determines how an element should be rendered
+pub type LayoutContext {
+  AsRow
+  AsColumn
+  AsEl
+  AsGrid
+  AsParagraph
+  AsTextColumn
+}
+
+// ============================================================================
+// ATTRIBUTE TYPE
+// ============================================================================
+
+/// Attributes that can be applied to elements.
+/// The `aligned` phantom type prevents mixing aligned and unaligned attributes
+pub type Attribute(aligned, msg) {
+  /// No attribute
+  NoAttribute
+  /// Raw Lustre attribute
+  Attr(LustreAttribute(msg))
+  /// ARIA/accessibility description
+  Describe(Description)
+  /// CSS class with flag for deduplication
+  Class(flag: Flag, class: String)
+  /// Style with flag for deduplication  
+  StyleClass(flag: Flag, style: Style)
+  /// Vertical alignment
+  AlignY(VAlign)
+  /// Horizontal alignment
+  AlignX(HAlign)
+  /// Width sizing
+  Width(Length)
+  /// Height sizing
+  Height(Length)
+  /// Nearby positioned element
+  Nearby(location: Location, element: Element(msg))
+  /// Transform component (move, rotate, scale)
+  TransformComponent(flag: Flag, component: TransformComponent)
+}
+
+// ============================================================================
+// STYLE TYPE
+// ============================================================================
+
+/// CSS styles that can be applied to elements
+pub type Style {
+  /// Generic style with selector and properties
+  Style(selector: String, properties: List(Property))
+  /// Font family style
+  FontFamily(class: String, fonts: List(Font))
+  /// Font size style
+  FontSize(size: Int)
+  /// Single property style (classname, property, value)
+  Single(class: String, property: String, value: String)
+  /// Colored style (classname, property, color)
+  Colored(class: String, property: String, color: Color)
+  /// Spacing style (classname, x, y)
+  SpacingStyle(class: String, x: Int, y: Int)
+  /// Border width style (classname, top, right, bottom, left)
+  BorderWidth(class: String, top: Int, right: Int, bottom: Int, left: Int)
+  /// Padding style (classname, top, right, bottom, left)
+  PaddingStyle(
+    class: String,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    left: Float,
+  )
+  /// Grid template style
+  GridTemplateStyle(
+    spacing: #(Length, Length),
+    columns: List(Length),
+    rows: List(Length),
+  )
+  /// Grid position style
+  GridPosition(row: Int, col: Int, width: Int, height: Int)
+  /// Transform style
+  Transform(Transformation)
+  /// Pseudo-selector style (hover, focus, active)
+  PseudoSelector(pseudo: PseudoClass, styles: List(Style))
+  /// Transparency/opacity style
+  Transparency(class: String, opacity: Float)
+  /// Box shadows style (classname, shadow-string)
+  Shadows(class: String, shadow: String)
+}
+
+/// CSS property (name, value)
+pub type Property {
+  Property(name: String, value: String)
+}
+
+// ============================================================================
+// ALIGNMENT TYPES
+// ============================================================================
+
+/// Alignment state of an element
+pub type Aligned {
+  Unaligned
+  Aligned(h_align: Option(HAlign), v_align: Option(VAlign))
+}
+
+/// Horizontal alignment options
+pub type HAlign {
+  Left
+  CenterX
+  Right
+}
+
+/// Vertical alignment options
+pub type VAlign {
+  Top
+  CenterY
+  Bottom
+}
+
+// ============================================================================
+// LENGTH TYPE (Sizing)
+// ============================================================================
+
+/// Length specification for width and height
+pub type Length {
+  /// Fixed pixel size
+  Px(Int)
+  /// Size to content
+  Content
+  /// Fill available space (with optional portion for proportional sizing)
+  Fill(portion: Int)
+  /// Minimum size constraint
+  Min(min: Int, length: Length)
+  /// Maximum size constraint
+  Max(max: Int, length: Length)
+}
+
+// ============================================================================
+// COLOR TYPE
+// ============================================================================
+
+/// RGBA color
+pub type Color {
+  Rgba(red: Float, green: Float, blue: Float, alpha: Float)
+}
+
+// ============================================================================
+// TRANSFORM TYPES
+// ============================================================================
+
+/// 3D coordinate
+pub type XYZ =
+  #(Float, Float, Float)
+
+/// Angle in degrees
+pub type Angle =
+  Float
+
+/// Transformation state
+pub type Transformation {
+  /// No transformation
+  Untransformed
+  /// Simple translation
+  Moved(XYZ)
+  /// Full transformation (translate, scale, rotate-origin, angle)
+  FullTransform(translate: XYZ, scale: XYZ, origin: XYZ, angle: Angle)
+}
+
+/// Individual transform components
+pub type TransformComponent {
+  MoveX(Float)
+  MoveY(Float)
+  MoveZ(Float)
+  MoveXYZ(XYZ)
+  Rotate(origin: XYZ, angle: Float)
+  Scale(XYZ)
+}
+
+// ============================================================================
+// FONT TYPES
+// ============================================================================
+
+/// Font adjustment for vertical metrics
+pub type Adjustment {
+  Adjustment(
+    capital: Float,
+    lowercase: Float,
+    baseline: Float,
+    descender: Float,
+  )
+}
+
+/// Font family options
+pub type Font {
+  /// Generic serif font
+  Serif
+  /// Generic sans-serif font
+  SansSerif
+  /// Generic monospace font
+  Monospace
+  /// Specific font by name
+  Typeface(String)
+  /// External font with @import URL
+  ImportFont(name: String, url: String)
+  /// Font with adjustments and variants
+  FontWith(
+    name: String,
+    adjustment: Option(Adjustment),
+    variants: List(Variant),
+  )
+}
+
+/// Font variant options (for font-feature-settings)
+pub type Variant {
+  /// Active variant (e.g., "smcp")
+  VariantActive(String)
+  /// Disabled variant (e.g., "smcp" 0)
+  VariantOff(String)
+  /// Indexed variant (e.g., "salt" 2)
+  VariantIndexed(name: String, index: Int)
+}
+
+// ============================================================================
+// DESCRIPTION TYPES (ARIA/Accessibility)
+// ============================================================================
+
+/// Accessibility descriptions for elements
+pub type Description {
+  /// Main content area
+  Main
+  /// Navigation region
+  Navigation
+  /// Footer/content info
+  ContentInfo
+  /// Complementary/aside content
+  Complementary
+  /// Heading level (1-6)
+  Heading(Int)
+  /// ARIA label
+  Label(String)
+  /// Live region (polite)
+  LivePolite
+  /// Live region (assertive)
+  LiveAssertive
+  /// Button role
+  Button
+  /// Paragraph
+  Paragraph
+}
+
+// ============================================================================
+// LOCATION TYPES (Nearby Elements)
+// ============================================================================
+
+/// Location for nearby positioned elements
+pub type Location {
+  Above
+  Below
+  OnRight
+  OnLeft
+  InFront
+  Behind
+}
+
+// ============================================================================
+// PSEUDO-CLASS TYPES
+// ============================================================================
+
+/// CSS pseudo-classes for interactive styles
+pub type PseudoClass {
+  Focus
+  Hover
+  Active
+}
+
+// ============================================================================
+// AXIS TYPE
+// ============================================================================
+
+/// Axis specification for padding/spacing
+pub type Axis {
+  XAxis
+  YAxis
+  AllAxis
+}
+
+// ============================================================================
+// NODE NAME TYPES
+// ============================================================================
+
+/// HTML node name
+pub type NodeName {
+  /// Generic div
+  Generic
+  /// Specific node name
+  NodeName(String)
+  /// Embedded node (outer, inner)
+  Embedded(outer: String, inner: String)
+}
+
+// ============================================================================
+// CHILDREN TYPES
+// ============================================================================
+
+/// Children can be keyed or unkeyed for efficient rendering
+pub type Children(a) {
+  Unkeyed(List(a))
+  Keyed(List(#(String, a)))
+}
+
+/// Nearby children (positioned above, below, etc.)
+pub type NearbyChildren(msg) {
+  NoNearbyChildren
+  ChildrenBehind(List(LustreElement(msg)))
+  ChildrenInFront(List(LustreElement(msg)))
+  ChildrenBehindAndInFront(
+    behind: List(LustreElement(msg)),
+    in_front: List(LustreElement(msg)),
+  )
+}
+
+// ============================================================================
+// GATHERED ATTRIBUTES
+// ============================================================================
+
+/// Attributes gathered during rendering
+pub type Gathered(msg) {
+  Gathered(
+    node: NodeName,
+    attributes: List(LustreAttribute(msg)),
+    styles: List(Style),
+    children: NearbyChildren(msg),
+    has: Field,
+  )
+}
+
+// ============================================================================
+// OPTIONS AND CONFIGURATION
+// ============================================================================
+
+/// Rendering mode options
+pub type RenderMode {
+  /// Default mode with static stylesheet
+  Layout
+  /// Disable static stylesheet (dynamic only)
+  NoStaticStyleSheet
+  /// Use virtual CSS (elm-ui compatibility mode)
+  WithVirtualCss
+}
+
+/// Hover behavior options
+pub type HoverSetting {
+  /// No hover styles
+  NoHover
+  /// Allow hover styles (default)
+  AllowHover
+  /// Force hover styles (for testing)
+  ForceHover
+}
+
+/// Focus style configuration
+pub type FocusStyle {
+  FocusStyle(
+    border_color: Option(Color),
+    shadow: Option(Shadow),
+    background_color: Option(Color),
+  )
+}
+
+/// Box shadow configuration
+pub type Shadow {
+  Shadow(color: Color, offset: #(Int, Int), blur: Int, size: Int)
+}
+
+/// Configuration option (renamed from Option to avoid conflict)
+pub type LayoutOption {
+  HoverOption(HoverSetting)
+  FocusStyleOption(FocusStyle)
+  RenderModeOption(RenderMode)
+}
+
+/// Resolved option record
+pub type OptionRecord {
+  OptionRecord(hover: HoverSetting, focus: FocusStyle, mode: RenderMode)
+}
+
+// ============================================================================
+// SPACING AND PADDING HELPERS
+// ============================================================================
+
+/// Spacing specification
+pub type Spacing {
+  Spaced(class: String, x: Int, y: Int)
+}
+
+/// Padding specification
+pub type Padding {
+  Padding(class: String, top: Float, right: Float, bottom: Float, left: Float)
+}
+
+// ============================================================================
+// HELPER FUNCTIONS FOR RENDERING
+// ============================================================================
+// HELPER FUNCTIONS
+// ============================================================================
+
+/// Add a node name to an existing node name
+pub fn add_node_name(new_node: String, old: NodeName) -> NodeName {
+  case old {
+    Generic -> NodeName(new_node)
+    NodeName(name) -> Embedded(outer: name, inner: new_node)
+    Embedded(_, _) -> old
+  }
+}
+
+/// Get the class name for horizontal alignment
+pub fn align_x_name(align: HAlign) -> String {
+  let cls = style.classes()
+  case align {
+    Left -> cls.aligned_horizontally <> " " <> cls.align_left
+    Right -> cls.aligned_horizontally <> " " <> cls.align_right
+    CenterX -> cls.aligned_horizontally <> " " <> cls.align_center_x
+  }
+}
+
+/// Get the class name for vertical alignment
+pub fn align_y_name(align: VAlign) -> String {
+  let cls = style.classes()
+  case align {
+    Top -> cls.aligned_vertically <> " " <> cls.align_top
+    Bottom -> cls.aligned_vertically <> " " <> cls.align_bottom
+    CenterY -> cls.aligned_vertically <> " " <> cls.align_center_y
+  }
+}
+
+/// Get the transform class name for a transformation
+pub fn transform_class(transform: Transformation) -> Option(String) {
+  case transform {
+    Untransformed -> option.None
+    Moved(#(x, y, z)) ->
+      option.Some(
+        "mv-"
+        <> float_class(x)
+        <> "-"
+        <> float_class(y)
+        <> "-"
+        <> float_class(z),
+      )
+    FullTransform(#(tx, ty, tz), #(sx, sy, sz), #(ox, oy, oz), angle) ->
+      option.Some(
+        "tfrm-"
+        <> float_class(tx)
+        <> "-"
+        <> float_class(ty)
+        <> "-"
+        <> float_class(tz)
+        <> "-"
+        <> float_class(sx)
+        <> "-"
+        <> float_class(sy)
+        <> "-"
+        <> float_class(sz)
+        <> "-"
+        <> float_class(ox)
+        <> "-"
+        <> float_class(oy)
+        <> "-"
+        <> float_class(oz)
+        <> "-"
+        <> float_class(angle),
+      )
+  }
+}
+
+/// Get the transform CSS value for a transformation
+pub fn transform_value(transform: Transformation) -> Option(String) {
+  case transform {
+    Untransformed -> option.None
+    Moved(#(x, y, z)) ->
+      option.Some(
+        "translate3d("
+        <> float.to_string(x)
+        <> "px, "
+        <> float.to_string(y)
+        <> "px, "
+        <> float.to_string(z)
+        <> "px)",
+      )
+    FullTransform(#(tx, ty, tz), #(sx, sy, sz), #(ox, oy, oz), angle) -> {
+      let translate =
+        "translate3d("
+        <> float.to_string(tx)
+        <> "px, "
+        <> float.to_string(ty)
+        <> "px, "
+        <> float.to_string(tz)
+        <> "px)"
+      let scale =
+        "scale3d("
+        <> float.to_string(sx)
+        <> ", "
+        <> float.to_string(sy)
+        <> ", "
+        <> float.to_string(sz)
+        <> ")"
+      let rotate =
+        "rotate3d("
+        <> float.to_string(ox)
+        <> ", "
+        <> float.to_string(oy)
+        <> ", "
+        <> float.to_string(oz)
+        <> ", "
+        <> float.to_string(angle)
+        <> "rad)"
+      option.Some(translate <> " " <> scale <> " " <> rotate)
+    }
+  }
+}
+
+/// Compose a transformation with a transform component
+pub fn compose_transformation(
+  transform: Transformation,
+  component: TransformComponent,
+) -> Transformation {
+  case transform {
+    Untransformed ->
+      case component {
+        MoveX(x) -> Moved(#(x, 0.0, 0.0))
+        MoveY(y) -> Moved(#(0.0, y, 0.0))
+        MoveZ(z) -> Moved(#(0.0, 0.0, z))
+        MoveXYZ(xyz) -> Moved(xyz)
+        Rotate(xyz, angle) ->
+          FullTransform(#(0.0, 0.0, 0.0), #(1.0, 1.0, 1.0), xyz, angle)
+        Scale(xyz) ->
+          FullTransform(#(0.0, 0.0, 0.0), xyz, #(0.0, 0.0, 1.0), 0.0)
+      }
+    Moved(#(x, y, z)) ->
+      case component {
+        MoveX(new_x) -> Moved(#(new_x, y, z))
+        MoveY(new_y) -> Moved(#(x, new_y, z))
+        MoveZ(new_z) -> Moved(#(x, y, new_z))
+        MoveXYZ(xyz) -> Moved(xyz)
+        Rotate(xyz, angle) ->
+          FullTransform(#(x, y, z), #(1.0, 1.0, 1.0), xyz, angle)
+        Scale(scale) -> FullTransform(#(x, y, z), scale, #(0.0, 0.0, 1.0), 0.0)
+      }
+    FullTransform(#(x, y, z), scaled, origin, angle) ->
+      case component {
+        MoveX(new_x) -> FullTransform(#(new_x, y, z), scaled, origin, angle)
+        MoveY(new_y) -> FullTransform(#(x, new_y, z), scaled, origin, angle)
+        MoveZ(new_z) -> FullTransform(#(x, y, new_z), scaled, origin, angle)
+        MoveXYZ(new_move) -> FullTransform(new_move, scaled, origin, angle)
+        Rotate(new_origin, new_angle) ->
+          FullTransform(#(x, y, z), scaled, new_origin, new_angle)
+        Scale(new_scale) -> FullTransform(#(x, y, z), new_scale, origin, angle)
+      }
+  }
+}
+
+/// Check if a style can be skipped (already in common_values)
+pub fn skippable(flag: Flag, style_val: Style) -> Bool {
+  case flag == flag.border_width() {
+    True ->
+      case style_val {
+        Single(_, _, val) ->
+          case val {
+            "0px" | "1px" | "2px" | "3px" | "4px" | "5px" | "6px" -> True
+            _ -> False
+          }
+        _ -> False
+      }
+    False ->
+      case style_val {
+        FontSize(i) -> i >= 8 && i <= 32
+        PaddingStyle(_, t, r, b, l) ->
+          t == b && t == r && t == l && t >=. 0.0 && t <=. 24.0
+        _ -> False
+      }
+  }
+}
+
+/// Render width attribute to flags, classes, and styles
+pub fn render_width(w: Length) -> #(Field, String, List(Style)) {
+  let cls = style.classes()
+  case w {
+    Px(px) -> #(
+      flag.none(),
+      cls.width_exact <> " width-px-" <> int.to_string(px),
+      [
+        Single(
+          "width-px-" <> int.to_string(px),
+          "width",
+          int.to_string(px) <> "px",
+        ),
+      ],
+    )
+    Content -> #(
+      flag.add(flag.width_content(), flag.none()),
+      cls.width_content,
+      [],
+    )
+    Fill(portion) ->
+      case portion == 1 {
+        True -> #(flag.add(flag.width_fill(), flag.none()), cls.width_fill, [])
+        False -> #(
+          flag.add(flag.width_fill(), flag.none()),
+          cls.width_fill_portion <> " width-fill-" <> int.to_string(portion),
+          [
+            Single(
+              cls.any
+                <> "."
+                <> cls.row
+                <> " > "
+                <> style.dot("width-fill-" <> int.to_string(portion)),
+              "flex-grow",
+              int.to_string(portion * 100_000),
+            ),
+          ],
+        )
+      }
+    Min(min_size, len) -> {
+      let class = "min-width-" <> int.to_string(min_size)
+      let style_val =
+        Single(class, "min-width", int.to_string(min_size) <> "px")
+      let #(new_flag, new_attrs, new_style) = render_width(len)
+      #(flag.add(flag.width_between(), new_flag), class <> " " <> new_attrs, [
+        style_val,
+        ..new_style
+      ])
+    }
+    Max(max_size, len) -> {
+      let class = "max-width-" <> int.to_string(max_size)
+      let style_val =
+        Single(class, "max-width", int.to_string(max_size) <> "px")
+      let #(new_flag, new_attrs, new_style) = render_width(len)
+      #(flag.add(flag.width_between(), new_flag), class <> " " <> new_attrs, [
+        style_val,
+        ..new_style
+      ])
+    }
+  }
+}
+
+/// Render height attribute to flags, classes, and styles
+pub fn render_height(h: Length) -> #(Field, String, List(Style)) {
+  let cls = style.classes()
+  case h {
+    Px(px) -> {
+      let val = int.to_string(px)
+      let name = "height-px-" <> val
+      #(flag.none(), cls.height_exact <> " " <> name, [
+        Single(name, "height", val <> "px"),
+      ])
+    }
+    Content -> #(
+      flag.add(flag.height_content(), flag.none()),
+      cls.height_content,
+      [],
+    )
+    Fill(portion) ->
+      case portion == 1 {
+        True -> #(
+          flag.add(flag.height_fill(), flag.none()),
+          cls.height_fill,
+          [],
+        )
+        False -> #(
+          flag.add(flag.height_fill(), flag.none()),
+          cls.height_fill_portion <> " height-fill-" <> int.to_string(portion),
+          [
+            Single(
+              cls.any
+                <> "."
+                <> cls.column
+                <> " > "
+                <> style.dot("height-fill-" <> int.to_string(portion)),
+              "flex-grow",
+              int.to_string(portion * 100_000),
+            ),
+          ],
+        )
+      }
+    Min(min_size, len) -> {
+      let class = "min-height-" <> int.to_string(min_size)
+      // This needs to be !important because we're using `min-height: min-content`
+      // to correct for safari's incorrect implementation of flexbox.
+      let style_val =
+        Single(class, "min-height", int.to_string(min_size) <> "px !important")
+      let #(new_flag, new_attrs, new_style) = render_height(len)
+      #(flag.add(flag.height_between(), new_flag), class <> " " <> new_attrs, [
+        style_val,
+        ..new_style
+      ])
+    }
+    Max(max_size, len) -> {
+      let class = "max-height-" <> int.to_string(max_size)
+      let style_val =
+        Single(class, "max-height", int.to_string(max_size) <> "px")
+      let #(new_flag, new_attrs, new_style) = render_height(len)
+      #(flag.add(flag.height_between(), new_flag), class <> " " <> new_attrs, [
+        style_val,
+        ..new_style
+      ])
+    }
+  }
+}
+
+/// Convert a float to a class name component (multiply by 255 and round)
+pub fn float_class(x: Float) -> String {
+  int.to_string(float.round(x *. 255.0))
+}
+
+/// Format a color as CSS rgba() string
+pub fn format_color(color: Color) -> String {
+  let Rgba(red, green, blue, alpha) = color
+  "rgba("
+  <> int.to_string(float.round(red *. 255.0))
+  <> ","
+  <> int.to_string(float.round(green *. 255.0))
+  <> ","
+  <> int.to_string(float.round(blue *. 255.0))
+  <> ","
+  <> float.to_string(alpha)
+  <> ")"
+}
+
+/// Format a color as a class name component
+pub fn format_color_class(color: Color) -> String {
+  let Rgba(red, green, blue, alpha) = color
+  float_class(red)
+  <> "-"
+  <> float_class(green)
+  <> "-"
+  <> float_class(blue)
+  <> "-"
+  <> float_class(alpha)
+}
+
+/// Get the spacing class name
+pub fn spacing_name(x: Int, y: Int) -> String {
+  "spacing-" <> int.to_string(x) <> "-" <> int.to_string(y)
+}
+
+/// Get the padding class name (Float version)
+pub fn padding_name_float(
+  top: Float,
+  right: Float,
+  bottom: Float,
+  left: Float,
+) -> String {
+  "pad-"
+  <> int.to_string(float.round(top))
+  <> "-"
+  <> int.to_string(float.round(right))
+  <> "-"
+  <> int.to_string(float.round(bottom))
+  <> "-"
+  <> int.to_string(float.round(left))
+}
+
+/// Get the length class name for grid templates
+pub fn length_class_name(x: Length) -> String {
+  case x {
+    Px(px) -> int.to_string(px) <> "px"
+    Content -> "auto"
+    Fill(i) -> int.to_string(i) <> "fr"
+    Min(min, len) -> "min" <> int.to_string(min) <> length_class_name(len)
+    Max(max, len) -> "max" <> int.to_string(max) <> length_class_name(len)
+  }
+}
+
+/// Format a drop shadow for CSS
+pub fn format_drop_shadow(shadow: Shadow) -> String {
+  let Shadow(color, #(offset_x, offset_y), blur, _) = shadow
+  string.join(
+    [
+      float.to_string(int.to_float(offset_x)) <> "px",
+      float.to_string(int.to_float(offset_y)) <> "px",
+      float.to_string(int.to_float(blur)) <> "px",
+      format_color(color),
+    ],
+    " ",
+  )
+}
+
+/// Format a text shadow for CSS
+pub fn format_text_shadow(shadow: Shadow) -> String {
+  let Shadow(color, #(offset_x, offset_y), blur, _) = shadow
+  string.join(
+    [
+      float.to_string(int.to_float(offset_x)) <> "px",
+      float.to_string(int.to_float(offset_y)) <> "px",
+      float.to_string(int.to_float(blur)) <> "px",
+      format_color(color),
+    ],
+    " ",
+  )
+}
+
+/// Get the style name (class name) for a style
+pub fn get_style_name(style_val: Style) -> String {
+  case style_val {
+    Shadows(name, _) -> name
+    Transparency(name, _) -> name
+    Style(class, _) -> class
+    FontFamily(name, _) -> name
+    FontSize(i) -> "font-size-" <> int.to_string(i)
+    Single(class, _, _) -> class
+    Colored(class, _, _) -> class
+    SpacingStyle(cls, _, _) -> cls
+    PaddingStyle(cls, _, _, _, _) -> cls
+    BorderWidth(cls, _, _, _, _) -> cls
+    GridTemplateStyle(spacing, columns, rows) -> {
+      "grid-rows-"
+      <> string.join(list.map(rows, length_class_name), "-")
+      <> "-cols-"
+      <> string.join(list.map(columns, length_class_name), "-")
+      <> "-space-x-"
+      <> length_class_name(spacing.0)
+      <> "-space-y-"
+      <> length_class_name(spacing.1)
+    }
+    GridPosition(row, col, width, height) ->
+      "gp grid-pos-"
+      <> int.to_string(row)
+      <> "-"
+      <> int.to_string(col)
+      <> "-"
+      <> int.to_string(width)
+      <> "-"
+      <> int.to_string(height)
+    PseudoSelector(selector, sub_style) -> {
+      let name = case selector {
+        Focus -> "fs"
+        Hover -> "hv"
+        Active -> "act"
+      }
+      sub_style
+      |> list.map(fn(sty) {
+        case get_style_name(sty) {
+          "" -> ""
+          style_name -> style_name <> "-" <> name
+        }
+      })
+      |> string.join(" ")
+    }
+    Transform(x) -> option.unwrap(transform_class(x), "")
+  }
+}
+
+// ============================================================================
+// CORE RENDERING FUNCTIONS
+// ============================================================================
+
+/// Recursively gather attributes and build the final gathered state
+/// This is the main workhorse function that processes all attributes
+pub fn gather_attr_recursive(
+  classes: String,
+  node: NodeName,
+  has: Field,
+  transform: Transformation,
+  styles: List(Style),
+  attrs: List(LustreAttribute(msg)),
+  children: NearbyChildren(msg),
+  element_attrs: List(Attribute(aligned, msg)),
+) -> Gathered(msg) {
+  case element_attrs {
+    [] -> {
+      // Base case: no more attributes to process
+      case transform_class(transform) {
+        option.None ->
+          Gathered(
+            node: node,
+            attributes: [attribute.class(classes), ..attrs],
+            styles: styles,
+            children: children,
+            has: has,
+          )
+        option.Some(class) ->
+          Gathered(
+            node: node,
+            attributes: [attribute.class(classes <> " " <> class), ..attrs],
+            styles: [Transform(transform), ..styles],
+            children: children,
+            has: has,
+          )
+      }
+    }
+
+    [attr, ..remaining] ->
+      case attr {
+        NoAttribute ->
+          gather_attr_recursive(
+            classes,
+            node,
+            has,
+            transform,
+            styles,
+            attrs,
+            children,
+            remaining,
+          )
+
+        Class(flag_val, exact_class_name) ->
+          case flag.present(flag_val, has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False ->
+              gather_attr_recursive(
+                exact_class_name <> " " <> classes,
+                node,
+                flag.add(flag_val, has),
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+          }
+
+        Attr(actual_attribute) ->
+          gather_attr_recursive(
+            classes,
+            node,
+            has,
+            transform,
+            styles,
+            [actual_attribute, ..attrs],
+            children,
+            remaining,
+          )
+
+        StyleClass(flag_val, style_val) ->
+          case flag.present(flag_val, has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False ->
+              case skippable(flag_val, style_val) {
+                True ->
+                  gather_attr_recursive(
+                    get_style_name(style_val) <> " " <> classes,
+                    node,
+                    flag.add(flag_val, has),
+                    transform,
+                    styles,
+                    attrs,
+                    children,
+                    remaining,
+                  )
+                False ->
+                  gather_attr_recursive(
+                    get_style_name(style_val) <> " " <> classes,
+                    node,
+                    flag.add(flag_val, has),
+                    transform,
+                    [style_val, ..styles],
+                    attrs,
+                    children,
+                    remaining,
+                  )
+              }
+          }
+
+        TransformComponent(flag_val, component) ->
+          gather_attr_recursive(
+            classes,
+            node,
+            flag.add(flag_val, has),
+            compose_transformation(transform, component),
+            styles,
+            attrs,
+            children,
+            remaining,
+          )
+
+        Width(width) ->
+          case flag.present(flag.width(), has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False -> {
+              let cls = style.classes()
+              case width {
+                Px(px) ->
+                  gather_attr_recursive(
+                    cls.width_exact
+                      <> " width-px-"
+                      <> int.to_string(px)
+                      <> " "
+                      <> classes,
+                    node,
+                    flag.add(flag.width(), has),
+                    transform,
+                    [
+                      Single(
+                        "width-px-" <> int.to_string(px),
+                        "width",
+                        int.to_string(px) <> "px",
+                      ),
+                      ..styles
+                    ],
+                    attrs,
+                    children,
+                    remaining,
+                  )
+
+                Content ->
+                  gather_attr_recursive(
+                    classes <> " " <> cls.width_content,
+                    node,
+                    flag.add(flag.width_content(), flag.add(flag.width(), has)),
+                    transform,
+                    styles,
+                    attrs,
+                    children,
+                    remaining,
+                  )
+
+                Fill(portion) ->
+                  case portion == 1 {
+                    True ->
+                      gather_attr_recursive(
+                        classes <> " " <> cls.width_fill,
+                        node,
+                        flag.add(flag.width_fill(), flag.add(flag.width(), has)),
+                        transform,
+                        styles,
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                    False ->
+                      gather_attr_recursive(
+                        classes
+                          <> " "
+                          <> cls.width_fill_portion
+                          <> " width-fill-"
+                          <> int.to_string(portion),
+                        node,
+                        flag.add(flag.width_fill(), flag.add(flag.width(), has)),
+                        transform,
+                        [
+                          Single(
+                            cls.any
+                              <> "."
+                              <> cls.row
+                              <> " > "
+                              <> style.dot(
+                              "width-fill-" <> int.to_string(portion),
+                            ),
+                            "flex-grow",
+                            int.to_string(portion * 100_000),
+                          ),
+                          ..styles
+                        ],
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                  }
+
+                _ -> {
+                  let #(add_to_flags, new_class, new_styles) =
+                    render_width(width)
+                  gather_attr_recursive(
+                    classes <> " " <> new_class,
+                    node,
+                    flag.merge(add_to_flags, flag.add(flag.width(), has)),
+                    transform,
+                    list.append(new_styles, styles),
+                    attrs,
+                    children,
+                    remaining,
+                  )
+                }
+              }
+            }
+          }
+
+        Height(height) ->
+          case flag.present(flag.height(), has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False -> {
+              let cls = style.classes()
+              case height {
+                Px(px) -> {
+                  let val = int.to_string(px) <> "px"
+                  let name = "height-px-" <> val
+                  gather_attr_recursive(
+                    cls.height_exact <> " " <> name <> " " <> classes,
+                    node,
+                    flag.add(flag.height(), has),
+                    transform,
+                    [Single(name, "height", val), ..styles],
+                    attrs,
+                    children,
+                    remaining,
+                  )
+                }
+
+                Content ->
+                  gather_attr_recursive(
+                    cls.height_content <> " " <> classes,
+                    node,
+                    flag.add(
+                      flag.height_content(),
+                      flag.add(flag.height(), has),
+                    ),
+                    transform,
+                    styles,
+                    attrs,
+                    children,
+                    remaining,
+                  )
+
+                Fill(portion) ->
+                  case portion == 1 {
+                    True ->
+                      gather_attr_recursive(
+                        cls.height_fill <> " " <> classes,
+                        node,
+                        flag.add(
+                          flag.height_fill(),
+                          flag.add(flag.height(), has),
+                        ),
+                        transform,
+                        styles,
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                    False ->
+                      gather_attr_recursive(
+                        classes
+                          <> " "
+                          <> cls.height_fill_portion
+                          <> " height-fill-"
+                          <> int.to_string(portion),
+                        node,
+                        flag.add(
+                          flag.height_fill(),
+                          flag.add(flag.height(), has),
+                        ),
+                        transform,
+                        [
+                          Single(
+                            cls.any
+                              <> "."
+                              <> cls.column
+                              <> " > "
+                              <> style.dot(
+                              "height-fill-" <> int.to_string(portion),
+                            ),
+                            "flex-grow",
+                            int.to_string(portion * 100_000),
+                          ),
+                          ..styles
+                        ],
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                  }
+
+                _ -> {
+                  let #(add_to_flags, new_class, new_styles) =
+                    render_height(height)
+                  gather_attr_recursive(
+                    classes <> " " <> new_class,
+                    node,
+                    flag.merge(add_to_flags, flag.add(flag.height(), has)),
+                    transform,
+                    list.append(new_styles, styles),
+                    attrs,
+                    children,
+                    remaining,
+                  )
+                }
+              }
+            }
+          }
+
+        Describe(description) ->
+          case description {
+            Main ->
+              gather_attr_recursive(
+                classes,
+                add_node_name("main", node),
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+
+            Navigation ->
+              gather_attr_recursive(
+                classes,
+                add_node_name("nav", node),
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+
+            ContentInfo ->
+              gather_attr_recursive(
+                classes,
+                add_node_name("footer", node),
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+
+            Complementary ->
+              gather_attr_recursive(
+                classes,
+                add_node_name("aside", node),
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+
+            Heading(i) ->
+              case i <= 1 {
+                True ->
+                  gather_attr_recursive(
+                    classes,
+                    add_node_name("h1", node),
+                    has,
+                    transform,
+                    styles,
+                    attrs,
+                    children,
+                    remaining,
+                  )
+                False ->
+                  case i < 7 {
+                    True ->
+                      gather_attr_recursive(
+                        classes,
+                        add_node_name("h" <> int.to_string(i), node),
+                        has,
+                        transform,
+                        styles,
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                    False ->
+                      gather_attr_recursive(
+                        classes,
+                        add_node_name("h6", node),
+                        has,
+                        transform,
+                        styles,
+                        attrs,
+                        children,
+                        remaining,
+                      )
+                  }
+              }
+
+            Paragraph ->
+              // Previously we rendered a <p> tag, though apparently this invalidates 
+              // the html if it has <div>s inside. Since we can't guarantee that there 
+              // are no divs, we need another strategy.
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+
+            Button ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                [attribute.attribute("role", "button"), ..attrs],
+                children,
+                remaining,
+              )
+
+            Label(label) ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                [attribute.attribute("aria-label", label), ..attrs],
+                children,
+                remaining,
+              )
+
+            LivePolite ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                [attribute.attribute("aria-live", "polite"), ..attrs],
+                children,
+                remaining,
+              )
+
+            LiveAssertive ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                [attribute.attribute("aria-live", "assertive"), ..attrs],
+                children,
+                remaining,
+              )
+          }
+
+        Nearby(location, elem) -> {
+          let new_styles = case elem {
+            Empty -> styles
+            Text(_) -> styles
+            Unstyled(_) -> styles
+            Styled(styled_styles, _) -> list.append(styles, styled_styles)
+          }
+          gather_attr_recursive(
+            classes,
+            node,
+            has,
+            transform,
+            new_styles,
+            attrs,
+            add_nearby_element(location, elem, children),
+            remaining,
+          )
+        }
+
+        AlignX(x) ->
+          case flag.present(flag.x_align(), has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False -> {
+              let new_flags = case x {
+                CenterX ->
+                  flag.add(flag.center_x(), flag.add(flag.x_align(), has))
+                Right ->
+                  flag.add(flag.align_right(), flag.add(flag.x_align(), has))
+                _ -> flag.add(flag.x_align(), has)
+              }
+              gather_attr_recursive(
+                align_x_name(x) <> " " <> classes,
+                node,
+                new_flags,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            }
+          }
+
+        AlignY(y) ->
+          case flag.present(flag.y_align(), has) {
+            True ->
+              gather_attr_recursive(
+                classes,
+                node,
+                has,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            False -> {
+              let new_flags = case y {
+                CenterY ->
+                  flag.add(flag.center_y(), flag.add(flag.y_align(), has))
+                Bottom ->
+                  flag.add(flag.align_bottom(), flag.add(flag.y_align(), has))
+                _ -> flag.add(flag.y_align(), has)
+              }
+              gather_attr_recursive(
+                align_y_name(y) <> " " <> classes,
+                node,
+                new_flags,
+                transform,
+                styles,
+                attrs,
+                children,
+                remaining,
+              )
+            }
+          }
+      }
+  }
+}
+
+/// Add a nearby element to the children
+fn add_nearby_element(
+  location: Location,
+  elem: Element(msg),
+  existing: NearbyChildren(msg),
+) -> NearbyChildren(msg) {
+  let nearby = nearby_element(location, elem)
+  case existing {
+    NoNearbyChildren ->
+      case location {
+        Behind -> ChildrenBehind([nearby])
+        _ -> ChildrenInFront([nearby])
+      }
+    ChildrenBehind(existing_behind) ->
+      case location {
+        Behind -> ChildrenBehind([nearby, ..existing_behind])
+        _ ->
+          ChildrenBehindAndInFront(behind: existing_behind, in_front: [nearby])
+      }
+    ChildrenInFront(existing_in_front) ->
+      case location {
+        Behind ->
+          ChildrenBehindAndInFront(
+            behind: [nearby],
+            in_front: existing_in_front,
+          )
+        _ -> ChildrenInFront([nearby, ..existing_in_front])
+      }
+    ChildrenBehindAndInFront(existing_behind, existing_in_front) ->
+      case location {
+        Behind ->
+          ChildrenBehindAndInFront(
+            behind: [nearby, ..existing_behind],
+            in_front: existing_in_front,
+          )
+        _ ->
+          ChildrenBehindAndInFront(behind: existing_behind, in_front: [
+            nearby,
+            ..existing_in_front
+          ])
+      }
+  }
+}
+
+/// Create a nearby element wrapper
+fn nearby_element(location: Location, elem: Element(msg)) -> LustreElement(msg) {
+  let cls = style.classes()
+  let class_name = case location {
+    Above -> string.join([cls.nearby, cls.single, cls.above], " ")
+    Below -> string.join([cls.nearby, cls.single, cls.below], " ")
+    OnRight -> string.join([cls.nearby, cls.single, cls.on_right], " ")
+    OnLeft -> string.join([cls.nearby, cls.single, cls.on_left], " ")
+    InFront -> string.join([cls.nearby, cls.single, cls.in_front], " ")
+    Behind -> string.join([cls.nearby, cls.single, cls.behind], " ")
+  }
+
+  element.element("div", [attribute.class(class_name)], [
+    case elem {
+      Empty -> element.text("")
+      Text(str) -> text_element(str)
+      Unstyled(html) -> html(AsEl)
+      Styled(_, html) -> html(NoStyleSheet, AsEl)
+    },
+  ])
+}
+
+/// Create a text element with default classes
+fn text_element(str: String) -> LustreElement(msg) {
+  let cls = style.classes()
+  let text_element_classes =
+    cls.any
+    <> " "
+    <> cls.text
+    <> " "
+    <> cls.width_content
+    <> " "
+    <> cls.height_content
+  element.element("div", [attribute.class(text_element_classes)], [
+    element.text(str),
+  ])
+}
+
+/// Create a text element that fills available space
+fn text_element_fill(str: String) -> LustreElement(msg) {
+  let cls = style.classes()
+  let text_element_fill_classes =
+    cls.any
+    <> " "
+    <> cls.text
+    <> " "
+    <> cls.width_fill
+    <> " "
+    <> cls.height_fill
+  element.element("div", [attribute.class(text_element_fill_classes)], [
+    element.text(str),
+  ])
+}
+
+/// Add nearby children to existing children list
+fn add_children(
+  existing: List(LustreElement(msg)),
+  nearby_children: NearbyChildren(msg),
+) -> List(LustreElement(msg)) {
+  case nearby_children {
+    NoNearbyChildren -> existing
+    ChildrenBehind(behind) -> list.append(behind, existing)
+    ChildrenInFront(in_front) -> list.append(existing, in_front)
+    ChildrenBehindAndInFront(behind, in_front) ->
+      list.append(behind, existing) |> list.append(in_front)
+  }
+}
+
+/// Add nearby children to keyed children list
+fn add_keyed_children(
+  key: String,
+  existing: List(#(String, LustreElement(msg))),
+  nearby_children: NearbyChildren(msg),
+) -> List(#(String, LustreElement(msg))) {
+  case nearby_children {
+    NoNearbyChildren -> existing
+    ChildrenBehind(behind) ->
+      list.append(list.map(behind, fn(x) { #(key, x) }), existing)
+    ChildrenInFront(in_front) ->
+      list.append(existing, list.map(in_front, fn(x) { #(key, x) }))
+    ChildrenBehindAndInFront(behind, in_front) ->
+      list.append(list.map(behind, fn(x) { #(key, x) }), existing)
+      |> list.append(list.map(in_front, fn(x) { #(key, x) }))
+  }
+}
+
+/// Main element creation function - processes children and builds final element
+pub fn create_element(
+  context: LayoutContext,
+  children: Children(Element(msg)),
+  rendered: Gathered(msg),
+) -> Element(msg) {
+  // Helper function to gather unkeyed children
+  let gather = fn(
+    acc: #(List(LustreElement(msg)), List(Style)),
+    child: Element(msg),
+  ) -> #(List(LustreElement(msg)), List(Style)) {
+    let #(htmls, existing_styles) = acc
+    case child {
+      Unstyled(html) -> #([html(context), ..htmls], existing_styles)
+
+      Styled(styled_styles, html) -> {
+        let new_styles = case list.is_empty(existing_styles) {
+          True -> styled_styles
+          False -> list.append(styled_styles, existing_styles)
+        }
+        #([html(NoStyleSheet, context), ..htmls], new_styles)
+      }
+
+      Text(str) -> {
+        // TEXT OPTIMIZATION
+        // You can have raw text if the element is an el, and has `width-content` and `height-content`
+        let text_elem = case context {
+          AsEl -> text_element_fill(str)
+          _ -> text_element(str)
+        }
+        #([text_elem, ..htmls], existing_styles)
+      }
+
+      Empty -> #(htmls, existing_styles)
+    }
+  }
+
+  // Helper function to gather keyed children
+  let gather_keyed = fn(
+    acc: #(List(#(String, LustreElement(msg))), List(Style)),
+    keyed_child: #(String, Element(msg)),
+  ) -> #(List(#(String, LustreElement(msg))), List(Style)) {
+    let #(key, child) = keyed_child
+    let #(htmls, existing_styles) = acc
+    case child {
+      Unstyled(html) -> #([#(key, html(context)), ..htmls], existing_styles)
+
+      Styled(styled_styles, html) -> {
+        let new_styles = case list.is_empty(existing_styles) {
+          True -> styled_styles
+          False -> list.append(styled_styles, existing_styles)
+        }
+        #([#(key, html(NoStyleSheet, context)), ..htmls], new_styles)
+      }
+
+      Text(str) -> {
+        let text_elem = case context {
+          AsEl -> text_element_fill(str)
+          _ -> text_element(str)
+        }
+        #([#(key, text_elem), ..htmls], existing_styles)
+      }
+
+      Empty -> #(htmls, existing_styles)
+    }
+  }
+
+  case children {
+    Keyed(keyed_children) -> {
+      let #(keyed, styles) =
+        list.fold_right(keyed_children, #([], []), gather_keyed)
+      let new_styles = case list.is_empty(styles) {
+        True -> rendered.styles
+        False -> list.append(rendered.styles, styles)
+      }
+
+      case new_styles {
+        [] ->
+          Unstyled(finalize_node(
+            rendered.has,
+            rendered.node,
+            rendered.attributes,
+            Keyed(add_keyed_children(
+              "nearby-element-pls",
+              keyed,
+              rendered.children,
+            )),
+            NoStyleSheet,
+          ))
+
+        all_styles ->
+          Styled(all_styles, fn(embed_style, layout_ctx) {
+            finalize_node(
+              rendered.has,
+              rendered.node,
+              rendered.attributes,
+              Keyed(add_keyed_children(
+                "nearby-element-pls",
+                keyed,
+                rendered.children,
+              )),
+              embed_style,
+            )(layout_ctx)
+          })
+      }
+    }
+
+    Unkeyed(unkeyed_children) -> {
+      let #(unkeyed, styles) =
+        list.fold_right(unkeyed_children, #([], []), gather)
+      let new_styles = case list.is_empty(styles) {
+        True -> rendered.styles
+        False -> list.append(rendered.styles, styles)
+      }
+
+      case new_styles {
+        [] ->
+          Unstyled(finalize_node(
+            rendered.has,
+            rendered.node,
+            rendered.attributes,
+            Unkeyed(add_children(unkeyed, rendered.children)),
+            NoStyleSheet,
+          ))
+
+        all_styles ->
+          Styled(all_styles, fn(embed_style, layout_ctx) {
+            finalize_node(
+              rendered.has,
+              rendered.node,
+              rendered.attributes,
+              Unkeyed(add_children(unkeyed, rendered.children)),
+              embed_style,
+            )(layout_ctx)
+          })
+      }
+    }
+  }
+}
+
+/// Finalize the node by creating the actual HTML with alignment wrappers if needed
+pub fn finalize_node(
+  has: Field,
+  node: NodeName,
+  attributes: List(LustreAttribute(msg)),
+  children: Children(LustreElement(msg)),
+  embed_mode: EmbedStyle,
+) -> fn(LayoutContext) -> LustreElement(msg) {
+  fn(parent_context: LayoutContext) -> LustreElement(msg) {
+    // Helper to create the node with proper children handling
+    let create_node = fn(node_name: String, attrs: List(LustreAttribute(msg))) -> LustreElement(
+      msg,
+    ) {
+      case children {
+        Keyed(keyed) -> {
+          // Lustre doesn't have a separate keyed node function, 
+          // we'll use element.element with keyed children directly
+          // The keyed structure is preserved in the children list
+          let keyed_html = case embed_mode {
+            NoStyleSheet -> keyed
+            OnlyDynamic(opts, styles) -> embed_keyed(False, opts, styles, keyed)
+            StaticRootAndDynamic(opts, styles) ->
+              embed_keyed(True, opts, styles, keyed)
+          }
+          // Convert keyed list to regular list for rendering
+          let children_list = list.map(keyed_html, fn(pair) { pair.1 })
+          element.element(node_name, attrs, children_list)
+        }
+
+        Unkeyed(unkeyed) ->
+          case node_name {
+            "div" ->
+              element.element("div", attrs, case embed_mode {
+                NoStyleSheet -> unkeyed
+                OnlyDynamic(opts, styles) ->
+                  embed_with(False, opts, styles, unkeyed)
+                StaticRootAndDynamic(opts, styles) ->
+                  embed_with(True, opts, styles, unkeyed)
+              })
+            "p" ->
+              element.element("p", attrs, case embed_mode {
+                NoStyleSheet -> unkeyed
+                OnlyDynamic(opts, styles) ->
+                  embed_with(False, opts, styles, unkeyed)
+                StaticRootAndDynamic(opts, styles) ->
+                  embed_with(True, opts, styles, unkeyed)
+              })
+            _ ->
+              element.element(node_name, attrs, case embed_mode {
+                NoStyleSheet -> unkeyed
+                OnlyDynamic(opts, styles) ->
+                  embed_with(False, opts, styles, unkeyed)
+                StaticRootAndDynamic(opts, styles) ->
+                  embed_with(True, opts, styles, unkeyed)
+              })
+          }
+      }
+    }
+
+    let html = case node {
+      Generic -> create_node("div", attributes)
+      NodeName(node_name) -> create_node(node_name, attributes)
+      Embedded(node_name, internal) -> {
+        let cls = style.classes()
+        element.element(node_name, attributes, [
+          create_node(internal, [
+            attribute.class(cls.any <> " " <> cls.single),
+          ]),
+        ])
+      }
+    }
+
+    // Add alignment wrappers based on parent context
+    case parent_context {
+      AsRow -> {
+        let has_width_fill =
+          flag.present(flag.width_fill(), has)
+          && !flag.present(flag.width_between(), has)
+
+        case has_width_fill {
+          True -> html
+          False ->
+            case flag.present(flag.align_right(), has) {
+              True -> {
+                let cls = style.classes()
+                element.element(
+                  "u",
+                  [
+                    attribute.class(string.join(
+                      [
+                        cls.any,
+                        cls.single,
+                        cls.container,
+                        cls.content_center_y,
+                        cls.align_container_right,
+                      ],
+                      " ",
+                    )),
+                  ],
+                  [html],
+                )
+              }
+              False ->
+                case flag.present(flag.center_x(), has) {
+                  True -> {
+                    let cls = style.classes()
+                    element.element(
+                      "s",
+                      [
+                        attribute.class(string.join(
+                          [
+                            cls.any,
+                            cls.single,
+                            cls.container,
+                            cls.content_center_y,
+                            cls.align_container_center_x,
+                          ],
+                          " ",
+                        )),
+                      ],
+                      [html],
+                    )
+                  }
+                  False -> html
+                }
+            }
+        }
+      }
+
+      AsColumn -> {
+        let has_height_fill =
+          flag.present(flag.height_fill(), has)
+          && !flag.present(flag.height_between(), has)
+
+        case has_height_fill {
+          True -> html
+          False ->
+            case flag.present(flag.center_y(), has) {
+              True -> {
+                let cls = style.classes()
+                element.element(
+                  "s",
+                  [
+                    attribute.class(string.join(
+                      [
+                        cls.any,
+                        cls.single,
+                        cls.container,
+                        cls.align_container_center_y,
+                      ],
+                      " ",
+                    )),
+                  ],
+                  [html],
+                )
+              }
+              False ->
+                case flag.present(flag.align_bottom(), has) {
+                  True -> {
+                    let cls = style.classes()
+                    element.element(
+                      "u",
+                      [
+                        attribute.class(string.join(
+                          [
+                            cls.any,
+                            cls.single,
+                            cls.container,
+                            cls.align_container_bottom,
+                          ],
+                          " ",
+                        )),
+                      ],
+                      [html],
+                    )
+                  }
+                  False -> html
+                }
+            }
+        }
+      }
+
+      _ -> html
+    }
+  }
+}
+
+// Placeholder functions for embed_with and embed_keyed
+// These will be implemented next
+fn embed_with(
+  static: Bool,
+  opts: OptionRecord,
+  styles: List(Style),
+  children: List(LustreElement(msg)),
+) -> List(LustreElement(msg)) {
+  let dynamic_stylesheet = {
+    let #(_cache, reduced_styles) =
+      list.fold(
+        styles,
+        #(set.new(), render_focus_style(opts.focus)),
+        reduce_styles,
+      )
+    to_stylesheet(opts, reduced_styles)
+  }
+
+  case static {
+    True -> [static_root(opts), dynamic_stylesheet, ..children]
+    False -> [dynamic_stylesheet, ..children]
+  }
+}
+
+fn embed_keyed(
+  static: Bool,
+  opts: OptionRecord,
+  styles: List(Style),
+  children: List(#(String, LustreElement(msg))),
+) -> List(#(String, LustreElement(msg))) {
+  let dynamic_stylesheet = {
+    let #(_cache, reduced_styles) =
+      list.fold(
+        styles,
+        #(set.new(), render_focus_style(opts.focus)),
+        reduce_styles,
+      )
+    to_stylesheet(opts, reduced_styles)
+  }
+
+  case static {
+    True -> [
+      #("static-stylesheet", static_root(opts)),
+      #("dynamic-stylesheet", dynamic_stylesheet),
+      ..children
+    ]
+    False -> [#("dynamic-stylesheet", dynamic_stylesheet), ..children]
+  }
+}
+
+/// Reduce styles to remove duplicates
+fn reduce_styles(
+  acc: #(set.Set(String), List(Style)),
+  style: Style,
+) -> #(set.Set(String), List(Style)) {
+  let #(cache, existing) = acc
+  let style_name = get_style_name(style)
+
+  case set.contains(cache, style_name) {
+    True -> acc
+    False -> #(set.insert(cache, style_name), [style, ..existing])
+  }
+}
+
+/// Render focus style - stub for now
+fn render_focus_style(_focus: FocusStyle) -> List(Style) {
+  // TODO: Implement full focus style rendering
+  []
+}
+
+/// Create stylesheet element - stub for now
+fn to_stylesheet(
+  _opts: OptionRecord,
+  _styles: List(Style),
+) -> LustreElement(msg) {
+  // TODO: Implement full stylesheet generation
+  element.element("style", [], [element.text("")])
+}
+
+/// Create static root stylesheet - stub for now
+fn static_root(_opts: OptionRecord) -> LustreElement(msg) {
+  // TODO: Implement static root stylesheet
+  element.element("style", [], [element.text("")])
+}
