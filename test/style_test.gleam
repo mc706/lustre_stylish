@@ -2,20 +2,19 @@ import gleam/list
 import gleam/string
 import gleeunit
 import gleeunit/should
-import lustre_stylish/internal/style
+import lustre/stylish/internal/classes
+import lustre/stylish/internal/style
 
 pub fn main() {
   gleeunit.main()
 }
 
 pub fn classes_test() {
-  let cls = style.classes()
-
   // Test that class names are set correctly
-  cls.root |> should.equal("ui")
-  cls.any |> should.equal("s")
-  cls.row |> should.equal("r")
-  cls.column |> should.equal("c")
+  classes.root |> should.equal("ui")
+  classes.any |> should.equal("s")
+  classes.row |> should.equal("r")
+  classes.column |> should.equal("c")
 }
 
 pub fn dot_test() {
